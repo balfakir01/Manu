@@ -16,6 +16,7 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.system.OsConstants
 import android.util.Log
+import com.manu.dataguard.DebugLog
 import com.manu.dataguard.R
 import com.manu.dataguard.data.AppResolver
 import com.manu.dataguard.data.Event
@@ -71,6 +72,7 @@ class GuardVpnService : VpnService() {
     private lateinit var apps: AppResolver
     private lateinit var connectivity: ConnectivityManager
     @Volatile private var geo: Geo? = null
+    @Volatile private var handleErrors = 0
     private lateinit var alerts: TrackerAlerts
 
     @Volatile private var upstreamCache: List<InetAddress> = emptyList()
@@ -78,6 +80,7 @@ class GuardVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.log("Service created")
         workers = Executors.newFixedThreadPool(8)
         store = EventStore.get(this)
         rules = Rules.get(this)
@@ -91,6 +94,7 @@ class GuardVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DebugLog.log("Service command: ${intent?.action ?: "(restart by Android)"}")
         if (intent?.action == ACTION_STOP) {
             stopVpn()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -101,12 +105,14 @@ class GuardVpnService : VpnService() {
         try {
             showNotification()
         } catch (e: Exception) {
-            Log.e(TAG, "startForeground failed", e)
+            DebugLog.log("startForeground failed", e)
             lastError = "Android wouldn't let Data Guard run in the background ($e)."
             stopSelf()
             return START_NOT_STICKY
         }
+        DebugLog.log("Foreground notification shown")
         if (tun == null && !startVpn()) {
+            DebugLog.log("Start failed: $lastError")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -115,12 +121,14 @@ class GuardVpnService : VpnService() {
     }
 
     override fun onRevoke() {   // another VPN took over, or the user turned us off in Settings
+        DebugLog.log("onRevoke: VPN taken away by Android")
         lastError = "Another VPN took over, or the VPN was turned off in Android settings."
         stopVpn()
         stopSelf()
     }
 
     override fun onDestroy() {
+        DebugLog.log("Service destroyed")
         stopVpn()
         workers.shutdownNow()
         super.onDestroy()
@@ -142,11 +150,12 @@ class GuardVpnService : VpnService() {
         val pfd = try {
             builder.establish()
         } catch (e: Exception) {
-            Log.e(TAG, "establish failed", e)
+            DebugLog.log("establish() threw", e)
             lastError = "Android refused to open the VPN connection ($e)."
             return false
         }
         if (pfd == null) {
+            DebugLog.log("establish() returned null")
             lastError = "Android didn't give Data Guard the VPN. Another VPN app may be running or set to " +
                 "\"Always-on\" — turn it off in Settings › Connections › More connection settings › VPN, then try again."
             return false
@@ -158,6 +167,7 @@ class GuardVpnService : VpnService() {
         isRunning = true
         val input = FileInputStream(pfd.fileDescriptor)
         reader = Thread({ readLoop(input) }, "dns-reader").also { it.start() }
+        DebugLog.log("VPN established; upstream DNS: ${upstreamServers().joinToString { it.hostAddress ?: "?" }}")
         return true
     }
 
@@ -172,15 +182,26 @@ class GuardVpnService : VpnService() {
 
     private fun readLoop(input: FileInputStream) {
         val buf = ByteArray(32767)
+        var packets = 0L
         while (!Thread.currentThread().isInterrupted) {
-            val n = try { input.read(buf) } catch (e: IOException) { break }
-            if (n < 0) break
+            val n = try { input.read(buf) } catch (e: IOException) {
+                if (isRunning) DebugLog.log("Reading the VPN stopped", e)
+                break
+            }
+            if (n < 0) { DebugLog.log("VPN closed by Android"); break }
+            if (++packets == 1L) DebugLog.log("First packet received from apps")
             if (n == 0) continue
             val q = Packets.parseDnsQuery(buf, n) ?: continue
             // Must be looked up right away, while the asking app's socket still exists.
             val uid = ownerUid(q)
             try {
-                workers.execute { handle(q, uid) }
+                workers.execute {
+                    try {
+                        handle(q, uid)
+                    } catch (e: Throwable) {
+                        if (handleErrors++ < 5) DebugLog.log("Error handling lookup of ${q.name}", e)
+                    }
+                }
             } catch (_: Exception) {
                 break   // pool shut down
             }

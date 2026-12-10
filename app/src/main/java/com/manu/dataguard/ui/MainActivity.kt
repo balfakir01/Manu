@@ -19,6 +19,7 @@ import android.widget.ListView
 import android.widget.Switch
 import android.widget.TextView
 import com.manu.dataguard.DataGuardApp
+import com.manu.dataguard.DebugLog
 import com.manu.dataguard.data.AppResolver
 import com.manu.dataguard.data.AppSummary
 import com.manu.dataguard.data.Event
@@ -142,6 +143,27 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun showDiagnostics() {
+        val log = DebugLog.read().ifBlank { "Nothing recorded yet. Tap Start watching, then come back here." }
+        val body = TextView(this).apply {
+            text = "Watching: ${GuardVpnService.isRunning}\nAndroid ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · " +
+                "${Build.MANUFACTURER} ${Build.MODEL}\n\n$log"
+            textSize = 12f
+            setTextIsSelectable(true)
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Diagnostics")
+            .setView(android.widget.ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Copy") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Data Guard diagnostics", body.text))
+            }
+            .setNeutralButton("Clear") { _, _ -> DebugLog.clear() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     /** If the app crashed last time, show what happened so it can be reported. */
     private fun showLastCrash() {
         val crash = DataGuardApp.lastCrash(this) ?: return
@@ -171,12 +193,14 @@ class MainActivity : Activity() {
             main.postDelayed({ refresh() }, 300)
         } else {
             val consent = VpnService.prepare(this)
+            DebugLog.log("Start tapped; VPN permission ${if (consent == null) "already granted" else "requested"}")
             if (consent != null) startActivityForResult(consent, REQ_VPN) else onActivityResult(REQ_VPN, RESULT_OK, null)
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != REQ_VPN) return
+        DebugLog.log("VPN permission answer: ${if (resultCode == RESULT_OK) "OK" else "not granted ($resultCode)"}")
         if (resultCode != RESULT_OK) {
             GuardVpnService.lastError = "The VPN permission wasn't given. Tap Start watching and choose OK. " +
                 "If no request appears, another VPN app may be set to \"Always-on\" — turn that off in " +
@@ -187,6 +211,7 @@ class MainActivity : Activity() {
         try {
             startForegroundService(Intent(this, GuardVpnService::class.java).setAction(GuardVpnService.ACTION_START))
         } catch (e: Exception) {
+            DebugLog.log("startForegroundService failed", e)
             GuardVpnService.lastError = "Android blocked the background service from starting ($e)."
         }
         main.postDelayed({ refresh() }, 500)
@@ -275,6 +300,7 @@ class MainActivity : Activity() {
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "How this works")
         menu.add(0, 2, 0, "Clear history")
+        menu.add(0, 3, 0, "Diagnostics")
         return true
     }
 
@@ -290,6 +316,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("Delete") { _, _ -> io.execute { store.clear(); main.post { refresh() } } }
                 .setNegativeButton("Cancel", null)
                 .show()
+            3 -> showDiagnostics()
             else -> return super.onOptionsItemSelected(item)
         }
         return true

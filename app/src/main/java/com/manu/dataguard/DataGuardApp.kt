@@ -24,8 +24,10 @@ class DataGuardApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            DebugLog.log("CRASH on thread ${thread.name}", error)
             try {
                 val info = packageManager.getPackageInfo(packageName, 0)
                 File(filesDir, FILE).writeText(
