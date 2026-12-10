@@ -61,8 +61,15 @@ class WorldMapView(context: Context, private val world: World) : View(context) {
             if (c.rings.isEmpty()) continue
             val p = Path()
             for (ring in c.rings) {
+                // Shapes that straddle the 180° line (Russia, Fiji) would otherwise be joined
+                // straight across the whole map. Keep them in one piece, running off the right edge.
+                var crosses = false
+                for (i in 2 until ring.size step 2) {
+                    if (kotlin.math.abs(ring[i] - ring[i - 2]) > 180f) { crosses = true; break }
+                }
                 for (i in ring.indices step 2) {
-                    val x = x(ring[i]); val y = y(ring[i + 1])
+                    val lon = if (crosses && ring[i] < 0f) ring[i] + 360f else ring[i]
+                    val x = x(lon); val y = y(ring[i + 1])
                     if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
                 }
                 p.close()
