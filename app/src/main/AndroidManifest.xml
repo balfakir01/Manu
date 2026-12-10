@@ -34,6 +34,10 @@
             android:name=".ui.MapActivity"
             android:exported="false" />
 
+        <receiver
+            android:name=".vpn.BlockReceiver"
+            android:exported="false" />
+
         <service
             android:name=".vpn.GuardVpnService"
             android:exported="true"

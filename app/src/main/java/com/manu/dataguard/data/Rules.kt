@@ -25,6 +25,10 @@ class Rules private constructor(ctx: Context) {
         private const val KEY_GLOBAL = "blocked_everywhere"
         private const val KEY_APP_BLOCK = "blocked_for_app"
         private const val KEY_APP_ALLOW = "allowed_for_app"
+        private const val KEY_ALERTS = "alert_new_trackers"
+        private const val KEY_FIRST_START = "first_start"
+        private const val KEY_SEEN = "seen_trackers"
+        private const val QUIET_MS = 30L * 60 * 1000
     }
 
     private val prefs = ctx.getSharedPreferences("rules", Context.MODE_PRIVATE)
@@ -32,6 +36,29 @@ class Rules private constructor(ctx: Context) {
     var blockTrackers: Boolean
         get() = prefs.getBoolean(KEY_TRACKERS, false)
         set(v) = prefs.edit().putBoolean(KEY_TRACKERS, v).apply()
+
+    /** Notify when an app contacts a tracking company it hasn't contacted before. */
+    var alertNewTrackers: Boolean
+        get() = prefs.getBoolean(KEY_ALERTS, true)
+        set(v) = prefs.edit().putBoolean(KEY_ALERTS, v).apply()
+
+    /** Records the first time protection was ever started (start of the quiet learning period). */
+    fun noteFirstStart(now: Long = System.currentTimeMillis()) {
+        if (!prefs.contains(KEY_FIRST_START)) prefs.edit().putLong(KEY_FIRST_START, now).apply()
+    }
+
+    /** True for the first half hour: everything is "new" then, so alerts would just be noise. */
+    fun inQuietPeriod(now: Long = System.currentTimeMillis()): Boolean =
+        now - prefs.getLong(KEY_FIRST_START, now) < QUIET_MS
+
+    /** Remembers that [pkg] has contacted [company]; returns true only the first time. */
+    @Synchronized
+    fun markTrackerSeen(pkg: String, company: String): Boolean {
+        val key = pair(pkg, company)
+        if (key in set(KEY_SEEN)) return false
+        edit(KEY_SEEN, key, true)
+        return true
+    }
 
     private fun set(key: String): Set<String> = prefs.getStringSet(key, emptySet()) ?: emptySet()
 

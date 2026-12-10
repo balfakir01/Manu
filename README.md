@@ -15,6 +15,9 @@ third-party libraries.
 - **Map**: a world map with a line from your country to every country your data went to.
   Red means trackers were involved. Tap a country to see the servers and apps behind it.
   Each app also has its own map.
+- **New-tracker alerts**: a notification the first time an app contacts a tracking company
+  ("PC Optimum contacted LexisNexis ThreatMetrix"), with a one-tap **Block** for that app.
+  Quiet for the first 30 minutes so it doesn't flood you; can be turned off.
 - **Per-app screen**: every domain that app contacted, with a switch to block all of its internet.
 - **Tap any destination** to block it for that app, block it in every app, or allow it.
 - **One switch** to block about 130 known tracking and advertising domains in all apps

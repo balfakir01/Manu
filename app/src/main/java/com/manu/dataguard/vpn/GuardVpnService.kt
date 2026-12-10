@@ -67,6 +67,7 @@ class GuardVpnService : VpnService() {
     private lateinit var apps: AppResolver
     private lateinit var connectivity: ConnectivityManager
     @Volatile private var geo: Geo? = null
+    private lateinit var alerts: TrackerAlerts
 
     @Volatile private var upstreamCache: List<InetAddress> = emptyList()
     @Volatile private var upstreamCachedAt = 0L
@@ -78,6 +79,7 @@ class GuardVpnService : VpnService() {
         rules = Rules.get(this)
         apps = AppResolver.get(this)
         connectivity = getSystemService(ConnectivityManager::class.java)
+        alerts = TrackerAlerts(this)
         // Loaded off the main thread; until it's ready, lookups are recorded without a country.
         Thread {
             geo = try { Geo.get(this) } catch (e: Exception) { Log.e(TAG, "geo db", e); null }
@@ -131,6 +133,7 @@ class GuardVpnService : VpnService() {
         } ?: return false
 
         tun = pfd
+        rules.noteFirstStart()
         tunOut = FileOutputStream(pfd.fileDescriptor)
         isRunning = true
         val input = FileInputStream(pfd.fileDescriptor)
@@ -181,6 +184,7 @@ class GuardVpnService : VpnService() {
         val upstream = if (decision.blocked) null else forward(q.dns)
         val answer = if (decision.blocked) Packets.blockedAnswer(q) else upstream ?: Packets.failureAnswer(q)
         write(Packets.wrapAnswer(q, answer))
+        if (tracker != null && !decision.blocked) alerts.onTrackerContacted(app, tracker)
         if (q.name.isNotEmpty()) {
             val ip = upstream?.let { Packets.firstIpv4(it) }
             val country = ip?.let { geo?.country(it) }

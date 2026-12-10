@@ -81,6 +81,14 @@ class MainActivity : Activity() {
         }
         root.addView(trackerSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        val alertSwitch = Switch(this).apply {
+            text = "Alert me when an app contacts a new tracker"
+            isChecked = rules.alertNewTrackers
+            setPadding(0, 0, 0, dp(8))
+            setOnCheckedChangeListener { _, on -> rules.alertNewTrackers = on }
+        }
+        root.addView(alertSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabApps = Button(this).apply { text = "Apps"; setOnClickListener { selectTab(false) } }
         tabLive = Button(this).apply { text = "Live feed"; setOnClickListener { selectTab(true) } }
@@ -250,6 +258,8 @@ class MainActivity : Activity() {
 }
 
 private const val HELP = """Before an app can send anything to a company's server, it has to look up that server's address (e.g. "app-measurement.com"). Data Guard sets up a VPN that exists only on your phone and answers those lookups itself, so it can see which app is contacting which company — and refuse to answer for anything you block. Your actual traffic is not routed through any outside server.
+
+With alerts on, you get a notification the first time an app reaches a tracking company, with a button to block it for that app. For the first 30 minutes after you first start Data Guard it learns quietly, so you aren't flooded with alerts for trackers that were already there.
 
 Orange = a known tracker, ad network, data broker or fingerprinting company.
 Red = blocked.
