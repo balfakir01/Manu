@@ -35,6 +35,7 @@ class DomainSummary(
     val lookups: Int,
     val blocked: Int,
     val lastSeen: Long,
+    val country: String? = null,
 )
 
 class Stats(val lookups: Int, val toTrackers: Int, val blocked: Int, val apps: Int)
@@ -152,13 +153,13 @@ class EventStore private constructor(ctx: Context) :
     fun domainsFor(pkg: String): List<DomainSummary> {
         val out = mutableListOf<DomainSummary>()
         readableDatabase.rawQuery(
-            """SELECT domain, MAX(tracker), COUNT(*), SUM(blocked), MAX(ts)
+            """SELECT domain, MAX(tracker), COUNT(*), SUM(blocked), MAX(ts), MAX(country)
                FROM events WHERE pkg = ? GROUP BY domain
                ORDER BY (MAX(tracker) IS NULL), MAX(ts) DESC""",
             arrayOf(pkg)
         ).use { c ->
             while (c.moveToNext()) {
-                out += DomainSummary(c.getString(0), c.getStringOrNull(1), c.getInt(2), c.getInt(3), c.getLong(4))
+                out += DomainSummary(c.getString(0), c.getStringOrNull(1), c.getInt(2), c.getInt(3), c.getLong(4), c.getStringOrNull(5))
             }
         }
         return out

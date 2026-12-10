@@ -24,6 +24,7 @@ import com.manu.dataguard.data.AppResolver
 import com.manu.dataguard.data.AppSummary
 import com.manu.dataguard.data.Event
 import com.manu.dataguard.data.EventStore
+import com.manu.dataguard.data.Report
 import com.manu.dataguard.data.Rules
 import com.manu.dataguard.vpn.GuardVpnService
 import java.util.concurrent.Executors
@@ -298,6 +299,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, 4, 0, "Copy report")
         menu.add(0, 1, 0, "How this works")
         menu.add(0, 2, 0, "Clear history")
         menu.add(0, 3, 0, "Diagnostics")
@@ -317,6 +319,16 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
             3 -> showDiagnostics()
+            4 -> io.execute {
+                val report = Report.build(this)
+                main.post {
+                    getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Data Guard report", report))
+                    android.widget.Toast.makeText(
+                        this, "Report copied (${report.lines().size} lines). Paste it anywhere.", android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
             else -> return super.onOptionsItemSelected(item)
         }
         return true
