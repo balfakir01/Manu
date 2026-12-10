@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Switch
 import android.widget.TextView
+import com.manu.dataguard.DataGuardApp
 import com.manu.dataguard.data.AppResolver
 import com.manu.dataguard.data.AppSummary
 import com.manu.dataguard.data.Event
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var apps: AppResolver
 
     private lateinit var status: TextView
+    private lateinit var problem: TextView
     private lateinit var toggle: Button
     private lateinit var stats: TextView
     private lateinit var tabApps: Button
@@ -67,6 +69,8 @@ class MainActivity : Activity() {
 
         status = text("", 18f, bold = true)
         root.addView(status)
+        problem = text("", 14f).apply { setTextColor(RED); setPadding(0, dp(4), 0, 0); visibility = android.view.View.GONE }
+        root.addView(problem)
         stats = text("", 13f).apply { alpha = 0.75f; setPadding(0, dp(4), 0, dp(8)) }
         root.addView(stats)
 
@@ -114,6 +118,8 @@ class MainActivity : Activity() {
         setContentView(root)
         selectTab(false)
 
+        showLastCrash()
+
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -136,6 +142,21 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** If the app crashed last time, show what happened so it can be reported. */
+    private fun showLastCrash() {
+        val crash = DataGuardApp.lastCrash(this) ?: return
+        AlertDialog.Builder(this)
+            .setTitle("Data Guard crashed last time")
+            .setMessage("Please copy these details and send them to whoever is fixing the app.\n\n" + crash.take(3000))
+            .setPositiveButton("Copy details") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Data Guard crash", crash))
+                DataGuardApp.clearCrash(this)
+            }
+            .setNegativeButton("Dismiss") { _, _ -> DataGuardApp.clearCrash(this) }
+            .show()
+    }
+
     private fun selectTab(live: Boolean) {
         liveTab = live
         tabApps.alpha = if (live) 0.5f else 1f
@@ -155,16 +176,34 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == REQ_VPN && resultCode == RESULT_OK) {
-            startForegroundService(Intent(this, GuardVpnService::class.java).setAction(GuardVpnService.ACTION_START))
-            main.postDelayed({ refresh() }, 500)
+        if (requestCode != REQ_VPN) return
+        if (resultCode != RESULT_OK) {
+            GuardVpnService.lastError = "The VPN permission wasn't given. Tap Start watching and choose OK. " +
+                "If no request appears, another VPN app may be set to \"Always-on\" — turn that off in " +
+                "Settings › Connections › More connection settings › VPN."
+            refresh()
+            return
         }
+        try {
+            startForegroundService(Intent(this, GuardVpnService::class.java).setAction(GuardVpnService.ACTION_START))
+        } catch (e: Exception) {
+            GuardVpnService.lastError = "Android blocked the background service from starting ($e)."
+        }
+        main.postDelayed({ refresh() }, 500)
+        main.postDelayed({ refresh() }, 2000)
     }
 
     private fun refresh() {
         val on = GuardVpnService.isRunning
-        status.text = if (on) "● Watching your apps" else "○ Not watching"
+        val error = GuardVpnService.lastError
+        status.text = when {
+            on -> "● Watching your apps"
+            error != null -> "○ Couldn't start watching"
+            else -> "○ Not watching"
+        }
         status.setTextColor(if (on) GREEN else RED)
+        problem.text = error ?: ""
+        problem.visibility = if (!on && error != null) android.view.View.VISIBLE else android.view.View.GONE
         toggle.text = if (on) "Stop" else "Start watching"
 
         val live = liveTab

@@ -50,6 +50,10 @@ class GuardVpnService : VpnService() {
         var isRunning = false
             private set
 
+        /** Why the last start attempt failed, in plain words; null if it worked. Shown on the main screen. */
+        @Volatile
+        var lastError: String? = null
+
         private const val TAG = "DataGuard"
         private const val VPN_ADDRESS = "10.111.222.1"
         private const val VPN_DNS = "10.111.222.2"
@@ -93,7 +97,15 @@ class GuardVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        showNotification()
+        lastError = null
+        try {
+            showNotification()
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground failed", e)
+            lastError = "Android wouldn't let Data Guard run in the background ($e)."
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (tun == null && !startVpn()) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -103,6 +115,7 @@ class GuardVpnService : VpnService() {
     }
 
     override fun onRevoke() {   // another VPN took over, or the user turned us off in Settings
+        lastError = "Another VPN took over, or the VPN was turned off in Android settings."
         stopVpn()
         stopSelf()
     }
@@ -129,8 +142,15 @@ class GuardVpnService : VpnService() {
         val pfd = try {
             builder.establish()
         } catch (e: Exception) {
-            Log.e(TAG, "establish failed", e); null
-        } ?: return false
+            Log.e(TAG, "establish failed", e)
+            lastError = "Android refused to open the VPN connection ($e)."
+            return false
+        }
+        if (pfd == null) {
+            lastError = "Android didn't give Data Guard the VPN. Another VPN app may be running or set to " +
+                "\"Always-on\" — turn it off in Settings › Connections › More connection settings › VPN, then try again."
+            return false
+        }
 
         tun = pfd
         rules.noteFirstStart()
