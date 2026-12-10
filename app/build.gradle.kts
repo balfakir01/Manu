@@ -32,4 +32,8 @@ android {
     }
 }
 
-// No third-party libraries on purpose: a privacy tool shouldn't ship SDKs of its own.
+// No third-party libraries in the app on purpose: a privacy tool shouldn't ship SDKs of its own.
+// JUnit is used only to run tests at build time and is not included in the APK.
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}

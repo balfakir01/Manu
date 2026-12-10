@@ -23,10 +23,10 @@ jobs:
           # re-download everything from Maven Central (which rate-limits CI runners).
           cache-read-only: false
 
-      - name: Build APK
+      - name: Test and build APK
         # Retry rate-limited (HTTP 429) downloads patiently instead of failing on the first one.
         run: >-
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
           -Dorg.gradle.internal.repository.max.retries=8
           -Dorg.gradle.internal.repository.initial.backoff=2000
 
