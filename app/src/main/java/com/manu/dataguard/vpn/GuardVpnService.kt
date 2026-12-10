@@ -278,16 +278,24 @@ class GuardVpnService : VpnService() {
         val now = System.currentTimeMillis()
         if (now - upstreamCachedAt < 30_000 && upstreamCache.isNotEmpty()) return upstreamCache
         val found = mutableListOf<InetAddress>()
-        for (net in connectivity.allNetworks) {
-            val caps = connectivity.getNetworkCapabilities(net) ?: continue
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
-            val lp = connectivity.getLinkProperties(net) ?: continue
-            for (dns in lp.dnsServers) {
-                if (dns.hostAddress != VPN_DNS && dns !in found) found += dns
+        try {
+            for (net in connectivity.allNetworks) {
+                val caps = connectivity.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                val lp = connectivity.getLinkProperties(net) ?: continue
+                for (dns in lp.dnsServers) {
+                    if (dns.hostAddress != VPN_DNS && dns !in found) found += dns
+                }
             }
+        } catch (e: Exception) {
+            // If Android won't tell us the network's DNS servers, the public ones below still work.
+            DebugLog.log("Couldn't read the network's DNS servers; using public DNS", e)
         }
-        for (f in FALLBACK_DNS) found += InetAddress.getByName(f)
+        for (f in FALLBACK_DNS) {
+            val addr = InetAddress.getByName(f)
+            if (addr !in found) found += addr
+        }
         upstreamCache = found
         upstreamCachedAt = now
         return found
